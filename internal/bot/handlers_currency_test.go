@@ -188,8 +188,7 @@ func TestHandleShowCurrencyCore(t *testing.T) {
 		require.Equal(t, 1, mockBot.SentMessageCount())
 		msg := mockBot.LastSentMessage()
 		require.NotNil(t, msg)
-		require.Contains(t, msg.Text, "EUR")
-		require.Contains(t, msg.Text, "€")
+		require.Contains(t, msg.Text, "Your default currency: <b>EUR</b> (€)")
 	})
 
 	t.Run("returns early for nil message", func(t *testing.T) {

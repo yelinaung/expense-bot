@@ -99,6 +99,12 @@ func TestSanitizeText(t *testing.T) {
 		require.Equal(t, "<5 chars>", result)
 	})
 
+	t.Run("redacts the entire prefix at ten bytes", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "<10 chars>", SanitizeText("0123456789"))
+		require.Equal(t, "<4 chars>", SanitizeText("a日本語")) //nolint:gosmopolitan // Intentional Unicode coverage.
+	})
+
 	t.Run("shows prefix for longer text", func(t *testing.T) {
 		result := SanitizeText("this is a long text")
 		require.Contains(t, result, "thi...")

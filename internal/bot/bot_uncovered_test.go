@@ -164,6 +164,7 @@ func TestBotStart_CanceledContext_NoPanic(t *testing.T) {
 func TestCleanupExpiredDrafts_DeletesOnlyExpired(t *testing.T) {
 	pool := testDB(context.Background(), t)
 	b := setupTestBot(t, pool)
+	b.cfg.DraftExpiration = time.Hour
 	ctx := context.Background()
 	user := &appmodels.User{
 		ID:        123456,
@@ -185,7 +186,7 @@ func TestCleanupExpiredDrafts_DeletesOnlyExpired(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = pool.Exec(ctx, `UPDATE expenses SET created_at = $2 WHERE id = $1`,
-		expired.ID, time.Now().Add(-(DraftExpirationTimeout + time.Minute)))
+		expired.ID, time.Now().Add(-2*time.Hour))
 	require.NoError(t, err)
 
 	fresh := &appmodels.Expense{
@@ -201,7 +202,7 @@ func TestCleanupExpiredDrafts_DeletesOnlyExpired(t *testing.T) {
 	b.cleanupExpiredDrafts(ctx)
 
 	_, err = b.expenseRepo.GetByID(ctx, expired.ID)
-	require.Error(t, err)
+	require.ErrorIs(t, err, pgx.ErrNoRows)
 
 	stillThere, err := b.expenseRepo.GetByID(ctx, fresh.ID)
 	require.NoError(t, err)
@@ -276,6 +277,8 @@ func TestNew_LoadsPersistedSuperadminBindings(t *testing.T) {
 	require.Error(t, err)
 	require.Nil(t, b)
 
+	// Supplying the username first could create the binding during the check.
+	require.True(t, cfg.IsSuperAdmin(42, ""))
 	require.True(t, cfg.IsSuperAdmin(42, "alice"))
 	require.False(t, cfg.IsSuperAdmin(777, "alice"))
 }

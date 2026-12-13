@@ -2,11 +2,13 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"testing"
 
 	"github.com/go-telegram/bot"
 	tgmodels "github.com/go-telegram/bot/models"
+	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/yelinaung/expense-bot/internal/bot/mocks"
@@ -217,13 +219,12 @@ func TestHandleConfirmDeleteCallbackCore(t *testing.T) {
 
 		b.handleConfirmDeleteCallbackCore(ctx, mockBot, update)
 
-		// Should have answered callback and edited message with confirmation.
-		require.GreaterOrEqual(t, mockBot.AnsweredCallbackCount(), 1)
-		require.GreaterOrEqual(t, mockBot.EditedMessageCount(), 1)
+		require.Equal(t, 1, mockBot.AnsweredCallbackCount())
+		require.Equal(t, 1, mockBot.EditedMessageCount())
+		require.Contains(t, mockBot.LastEditedMessage().Text, fmt.Sprintf("Expense #%d deleted.", expense.UserExpenseNumber))
 
-		// Verify expense was deleted.
 		_, err := expenseRepo.GetByID(ctx, expense.ID)
-		require.Error(t, err) // Should not find the expense anymore.
+		require.ErrorIs(t, err, pgx.ErrNoRows)
 	})
 }
 

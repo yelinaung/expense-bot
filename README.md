@@ -410,6 +410,29 @@ mise run coverage-html
 mise run test
 ```
 
+**Mutation tests with [Gremlins](https://gremlins.dev/latest/):**
+```bash
+# List candidates across the module without testing each mutation
+mise run test-mutation -- --dry-run
+
+# Test one package
+mise run test-mutation -- ./internal/exchange
+
+# Test the entire module (can take hours)
+mise run test-mutation
+```
+
+Gremlins runs the tests once to collect coverage, then changes one expression
+at a time and reruns tests. Start with one package. Review `LIVED` mutations
+for missing assertions: the tests passed despite the change. `KILLED` means
+the tests caught the change. `NOT COVERED` means no test reached that code.
+Database tests skip unless you set `TEST_DATABASE_URL`. If you point it at a
+dedicated test database, run one package at a time with a single worker:
+
+```bash
+mise run test-mutation -- --workers 1 ./internal/repository
+```
+
 **Integration tests with PostgreSQL:**
 ```bash
 mise run test-integration

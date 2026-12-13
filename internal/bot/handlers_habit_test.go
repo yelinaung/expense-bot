@@ -94,7 +94,37 @@ func TestHandleReviewCallbackCore(t *testing.T) {
 		msg := mockBot.LastEditedMessage()
 		require.Contains(t, msg.Text, "What drove this spend?")
 		keyboard := requireInlineKeyboard(t, msg.ReplyMarkup)
+		require.Len(t, keyboard.InlineKeyboard[0], 2)
 		require.Equal(t, fmt.Sprintf("%s%d_1_0_1", reviewDriverPrefix, expense.ID), keyboard.InlineKeyboard[0][0].CallbackData)
+
+		second := keyboard.InlineKeyboard[0][1]
+		require.Equal(t, "Convenience", second.Text)
+		choice := mocks.CallbackQueryUpdate(habitTestChatID, userID, habitTestMessage, second.CallbackData)
+		b.handleReviewCallbackCore(ctx, mockBot, choice)
+		reviewed, err := b.expenseRepo.GetReviewedByUserIDAndDateRange(
+			ctx, userID, expense.CreatedAt.Add(-time.Hour), expense.CreatedAt.Add(time.Hour),
+		)
+		require.NoError(t, err)
+		require.Len(t, reviewed, 1)
+		require.NotNil(t, reviewed[0].SpendDriver)
+		require.Equal(t, second.Text, *reviewed[0].SpendDriver)
+	})
+
+	t.Run("first out-of-range driver leaves expense unreviewed", func(t *testing.T) {
+		mockBot := mocks.NewMockBot()
+		userID := int64(73207)
+		upsertHabitTestUser(t, ctx, b, userID)
+		expense := createHabitTestExpense(t, ctx, b, userID, "Coffee", "4.50", time.Now())
+		data := fmt.Sprintf("%s%d_1_%d_1", reviewDriverPrefix, expense.ID, len(spendingDrivers))
+		update := mocks.CallbackQueryUpdate(habitTestChatID, userID, habitTestMessage, data)
+
+		b.handleReviewCallbackCore(ctx, mockBot, update)
+
+		require.Zero(t, mockBot.EditedMessageCount())
+		unreviewed, err := b.expenseRepo.GetUnreviewedByUserID(ctx, userID, 1)
+		require.NoError(t, err)
+		require.Len(t, unreviewed, 1)
+		require.Equal(t, expense.ID, unreviewed[0].ID)
 	})
 
 	t.Run("driver callback saves reflection and advances", func(t *testing.T) {

@@ -126,7 +126,7 @@ func TestHandleReceiptCallbackCore(t *testing.T) {
 		require.Zero(t, mockBot.EditedMessageCount())
 	})
 
-	t.Run("user mismatch returns early", func(t *testing.T) {
+	t.Run("only the owner can confirm a receipt draft", func(t *testing.T) {
 		mockBot := mocks.NewMockBot()
 		otherUserID := userID + 100
 
@@ -161,6 +161,18 @@ func TestHandleReceiptCallbackCore(t *testing.T) {
 			},
 		}
 		b.handleReceiptCallbackCore(ctx, mockBot, update)
+		require.Zero(t, mockBot.EditedMessageCount())
+		draft, err := b.expenseRepo.GetByID(ctx, expense.ID)
+		require.NoError(t, err)
+		require.Equal(t, appmodels.ExpenseStatusDraft, draft.Status)
+
+		update.CallbackQuery.From.ID = otherUserID
+		b.handleReceiptCallbackCore(ctx, mockBot, update)
+		require.Equal(t, 1, mockBot.EditedMessageCount())
+		require.Contains(t, mockBot.LastEditedMessage().Text, "Expense Confirmed")
+		confirmed, err := b.expenseRepo.GetByID(ctx, expense.ID)
+		require.NoError(t, err)
+		require.Equal(t, appmodels.ExpenseStatusConfirmed, confirmed.Status)
 	})
 }
 

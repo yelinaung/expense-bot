@@ -20,6 +20,11 @@ run = [
 description = "Run Go tests with coverage checks"
 run = "./scripts/mise/test-coverage.sh"
 
+[tasks."test-mutation"]
+description = "Run Gremlins mutation tests on the Go module or selected packages"
+tools = { "github:go-gremlins/gremlins" = "0.8.0" }
+run = "gremlins unleash --workers 2 --exclude-files '/(mocks|testutil)/'"
+
 [tasks."test-race"]
 description = "Run Go tests with race detection"
 run = [

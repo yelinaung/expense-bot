@@ -116,12 +116,12 @@ func TestSaveExpenseCore_ConvertsCurrencyToDefault(t *testing.T) {
 	userID := int64(910002)
 
 	err := b.userRepo.UpsertUser(ctx, &appmodels.User{
-		ID:              userID,
-		Username:        "convertsaveuser",
-		FirstName:       "Convert Save",
-		DefaultCurrency: "SGD",
+		ID:        userID,
+		Username:  "convertsaveuser",
+		FirstName: "Convert Save",
 	})
 	require.NoError(t, err)
+	require.NoError(t, b.userRepo.UpdateDefaultCurrency(ctx, userID, "EUR"))
 
 	b.exchangeService = &mockExchangeService{
 		result: exchange.ConversionResult{
@@ -142,15 +142,15 @@ func TestSaveExpenseCore_ConvertsCurrencyToDefault(t *testing.T) {
 
 	require.Equal(t, 1, mockBot.SentMessageCount())
 	msg := mockBot.LastSentMessage()
-	require.Contains(t, msg.Text, "S$24.30 SGD")
-	require.Contains(t, msg.Text, "[orig: 18.00 USD -&gt; 24.30 SGD @ 1.3500 (2026-02-14)]")
+	require.Contains(t, msg.Text, "€24.30 EUR")
+	require.Contains(t, msg.Text, "[orig: 18.00 USD -&gt; 24.30 EUR @ 1.3500 (2026-02-14)]")
 
 	expenses, err := b.expenseRepo.GetByUserID(ctx, userID, 1)
 	require.NoError(t, err)
 	require.Len(t, expenses, 1)
-	require.Equal(t, "SGD", expenses[0].Currency)
+	require.Equal(t, "EUR", expenses[0].Currency)
 	require.True(t, decimal.RequireFromString("24.30").Equal(expenses[0].Amount))
-	require.Contains(t, expenses[0].Description, "[orig: 18.00 USD -> 24.30 SGD @ 1.3500 (2026-02-14)]")
+	require.Contains(t, expenses[0].Description, "[orig: 18.00 USD -> 24.30 EUR @ 1.3500 (2026-02-14)]")
 	require.Equal(t, valentineRosesDesc, expenses[0].Merchant)
 }
 

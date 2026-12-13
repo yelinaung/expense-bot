@@ -138,11 +138,12 @@ func TestLoad(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, time.Hour, cfg.DraftExpiration)
 
-		// Invalid values fall back to the default.
-		t.Setenv("DRAFT_EXPIRATION", "nope")
-		cfg, err = Load()
-		require.NoError(t, err)
-		require.Equal(t, 24*time.Hour, cfg.DraftExpiration)
+		for _, invalid := range []string{"nope", "0s", "-1h"} {
+			t.Setenv("DRAFT_EXPIRATION", invalid)
+			cfg, err = Load()
+			require.NoError(t, err)
+			require.Equal(t, 24*time.Hour, cfg.DraftExpiration, "DRAFT_EXPIRATION=%s", invalid)
+		}
 	})
 
 	t.Run("parses whitelisted usernames", func(t *testing.T) {
