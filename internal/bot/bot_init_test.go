@@ -90,15 +90,9 @@ func TestInitGeminiClient(t *testing.T) {
 		require.Nil(t, initGeminiClient(context.Background(), ""))
 	})
 
-	t.Run("returns nil for invalid API key", func(t *testing.T) {
+	t.Run("enables Gemini when configured", func(t *testing.T) {
 		t.Parallel()
-		// An invalid key will fail client creation; function should return nil
-		// without panicking. The genai client may or may not fail at
-		// construction time depending on the SDK version, so we just assert
-		// no panic and the result is handled gracefully.
-		client := initGeminiClient(context.Background(), "invalid-key-that-should-not-work")
-		// Either nil (creation failed) or non-nil (lazy validation) is acceptable.
-		_ = client
+		require.NotNil(t, initGeminiClient(t.Context(), "test-key"))
 	})
 }
 

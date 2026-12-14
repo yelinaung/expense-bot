@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 	"github.com/stretchr/testify/require"
@@ -114,12 +115,16 @@ func TestHandleTagCore(t *testing.T) {
 		err := b.expenseRepo.Create(ctx, expense)
 		require.NoError(t, err)
 
+		tag, err := b.tagRepo.GetOrCreate(ctx, "lunch")
+		require.NoError(t, err)
+		require.NoError(t, b.tagRepo.AddTagsToExpense(ctx, expense.ID, []int{tag.ID}))
+
 		update := mocks.CommandUpdate(12345, userID, "/tag "+itoa(expense.UserExpenseNumber)+" work meeting")
 		b.handleTagCore(ctx, mockBot, update)
 		require.Equal(t, 1, mockBot.SentMessageCount())
 		msg := mockBot.LastSentMessage()
-		require.Contains(t, msg.Text, "#work")
-		require.Contains(t, msg.Text, "#meeting")
+		require.Contains(t, msg.Text, "Added #work, #meeting to expense #"+itoa(expense.UserExpenseNumber)+".")
+		require.Contains(t, msg.Text, "Tags: #lunch #meeting #work")
 	})
 
 	t.Run("with bot mention", func(t *testing.T) {
@@ -181,7 +186,7 @@ func TestHandleTagCore(t *testing.T) {
 		require.Contains(t, msg.Text, "Invalid tag name")
 	})
 
-	t.Run("rejects too many tags", func(t *testing.T) {
+	t.Run("accepts ten tags and rejects eleven", func(t *testing.T) {
 		mockBot := mocks.NewMockBot()
 
 		expense := &appmodels.Expense{
@@ -193,12 +198,20 @@ func TestHandleTagCore(t *testing.T) {
 		err := b.expenseRepo.Create(ctx, expense)
 		require.NoError(t, err)
 
-		tags := "a b c d e f g h i j k" // 11 tags
-		update := mocks.CommandUpdate(12345, userID, "/tag "+itoa(expense.UserExpenseNumber)+" "+tags)
+		command := "/tag " + itoa(expense.UserExpenseNumber) + " a b c d e f g h i j"
+		update := mocks.CommandUpdate(12345, userID, command+" k")
 		b.handleTagCore(ctx, mockBot, update)
 		require.Equal(t, 1, mockBot.SentMessageCount())
 		msg := mockBot.LastSentMessage()
 		require.Contains(t, msg.Text, "Too many tags")
+		tags, err := b.tagRepo.GetByExpenseID(ctx, expense.ID)
+		require.NoError(t, err)
+		require.Empty(t, tags)
+
+		b.handleTagCore(ctx, mockBot, mocks.CommandUpdate(12345, userID, command))
+		tags, err = b.tagRepo.GetByExpenseID(ctx, expense.ID)
+		require.NoError(t, err)
+		require.Len(t, tags, 10)
 	})
 }
 
@@ -338,6 +351,19 @@ func TestHandleUntagCore(t *testing.T) {
 	})
 }
 
+func TestExpenseListTags(t *testing.T) {
+	t.Parallel()
+	b := &Bot{displayLocation: time.UTC}
+	expenses := []appmodels.Expense{
+		{ID: 12, UserExpenseNumber: 2, Description: "Lunch", Currency: testCurrencySGD},
+		{ID: 10, UserExpenseNumber: 1, Description: "Coffee", Currency: testCurrencySGD},
+	}
+	tags := map[int][]appmodels.Tag{12: {{Name: "meeting"}, {Name: "work"}}}
+	text := b.buildExpenseListMessage("Expenses", expenses, tags)
+	require.Contains(t, text, " - Lunch #meeting #work\n")
+	require.Contains(t, text, " - Coffee\n")
+}
+
 func TestHandleTagsCore(t *testing.T) {
 	ctx := context.Background()
 	pool := testDB(ctx, t)
@@ -382,7 +408,7 @@ func TestHandleTagsCore(t *testing.T) {
 		require.Equal(t, 1, mockBot.SentMessageCount())
 		msg := mockBot.LastSentMessage()
 		require.Contains(t, msg.Text, "Tags")
-		require.Contains(t, msg.Text, "#listtag")
+		require.Contains(t, msg.Text, "1. #listtag")
 	})
 
 	t.Run("does not leak other users tags", func(t *testing.T) {

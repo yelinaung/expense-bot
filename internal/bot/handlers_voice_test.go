@@ -173,4 +173,5 @@ func TestHandleVoiceCore_Success(t *testing.T) {
 	require.Equal(t, 2, mockBot.SentMessageCount())
 	require.Contains(t, mockBot.SentMessages[0].Text, testProcessingVoiceText)
 	require.Contains(t, mockBot.SentMessages[1].Text, "Voice Expense Detected")
+	require.Contains(t, mockBot.SentMessages[1].Text, "Taxi ride")
 }

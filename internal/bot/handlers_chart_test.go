@@ -40,11 +40,9 @@ func TestHandleChartCore(t *testing.T) {
 	transportCategory, err := b.categoryRepo.Create(ctx, "Test Chart Category Transport")
 	require.NoError(t, err)
 
-	// All expenses are placed on "today" to ensure they fall within both
-	// the current week AND current month, avoiding edge case failures
-	now := time.Now()
-	loc := now.Location()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 10, 0, 0, 0, loc)
+	today := time.Date(2026, time.January, 1, 10, 0, 0, 0, time.UTC)
+	b.displayLocation = time.UTC
+	b.nowFunc = func() time.Time { return today }
 
 	// Create 3 food expenses (all dated today)
 	for i := range 3 {
@@ -102,7 +100,8 @@ func TestHandleChartCore(t *testing.T) {
 		require.NotNil(t, doc)
 		require.Contains(t, doc.Filename, "chart_week_")
 		require.Contains(t, doc.Filename, ".png")
-		require.Contains(t, doc.Caption, "Weekly Expenses")
+		require.Contains(t, doc.Caption, "Weekly Expenses (Dec 29 to Jan 4, 2026)")
+		require.Contains(t, doc.Caption, "Period: Dec 29 to Jan 4, 2026")
 		require.Contains(t, doc.Caption, "Total:")
 		require.Contains(t, doc.Caption, "Count:")
 		require.Contains(t, doc.Caption, fmt.Sprintf("%d expenses", weeklyExpenseCount))
@@ -119,7 +118,8 @@ func TestHandleChartCore(t *testing.T) {
 		require.NotNil(t, doc)
 		require.Contains(t, doc.Filename, "chart_month_")
 		require.Contains(t, doc.Filename, ".png")
-		require.Contains(t, doc.Caption, "Monthly Expenses")
+		require.Contains(t, doc.Caption, "Monthly Expenses (January 2026)")
+		require.Contains(t, doc.Caption, "Period: January 2026")
 		require.Contains(t, doc.Caption, "Total:")
 		require.Contains(t, doc.Caption, "Count:")
 		require.Contains(t, doc.Caption, fmt.Sprintf("%d expenses", totalMonthlyExpenseCount))

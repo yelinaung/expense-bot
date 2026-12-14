@@ -259,6 +259,12 @@ func TestParseAddCommand(t *testing.T) {
 			wantDesc: testCoffeeDesc,
 		},
 		{
+			name:     "keep mentions in the expense description",
+			input:    "/add 5 lunch @office",
+			wantAmt:  "5.00",
+			wantDesc: "lunch @office",
+		},
+		{
 			name:     "add command with bot mention",
 			input:    "/add@mybot 5.50 Coffee",
 			wantAmt:  testAmount550,

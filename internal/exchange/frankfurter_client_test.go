@@ -14,6 +14,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestNewFrankfurterClient(t *testing.T) {
+	t.Parallel()
+	defaults := NewFrankfurterClient("  ", 0, nil)
+	require.Equal(t, "https://api.frankfurter.app", defaults.baseURL)
+	require.Equal(t, 5*time.Second, defaults.httpClient.Timeout)
+
+	custom := NewFrankfurterClient(" https://rates.example.com/ ", time.Second, nil)
+	require.Equal(t, "https://rates.example.com", custom.baseURL)
+	require.Equal(t, time.Second, custom.httpClient.Timeout)
+}
+
 func TestFrankfurterClient_Convert(t *testing.T) {
 	t.Parallel()
 

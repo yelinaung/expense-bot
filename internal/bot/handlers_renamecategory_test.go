@@ -106,20 +106,24 @@ func TestHandleRenameCategoryCore(t *testing.T) {
 		require.Contains(t, msg.Text, "not found")
 	})
 
-	t.Run("renames category successfully", func(t *testing.T) {
-		_, err := b.categoryRepo.Create(ctx, "Rename Me 900")
+	t.Run("renames category at the length limit", func(t *testing.T) {
+		category, err := b.categoryRepo.Create(ctx, "Rename Me 900")
 		require.NoError(t, err)
 		b.invalidateCategoryCache()
 
 		mockBot := mocks.NewMockBot()
-		update := mocks.CommandUpdate(chatID, userID, "/renamecategory Rename Me 900 -> Renamed 900")
+		newName := strings.Repeat("x", appmodels.MaxCategoryNameLength)
+		update := mocks.CommandUpdate(chatID, userID, "/renamecategory Rename Me 900 -> "+newName)
 
 		b.handleRenameCategoryCore(ctx, mockBot, update)
 
 		require.Equal(t, 1, mockBot.SentMessageCount())
 		msg := mockBot.LastSentMessage()
 		require.Contains(t, msg.Text, "renamed")
-		require.Contains(t, msg.Text, "Renamed 900")
+		require.Contains(t, msg.Text, newName)
+		renamed, err := b.categoryRepo.GetByID(ctx, category.ID)
+		require.NoError(t, err)
+		require.Equal(t, newName, renamed.Name)
 	})
 
 	t.Run("returns error when new name already exists", func(t *testing.T) {

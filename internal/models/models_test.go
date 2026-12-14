@@ -47,6 +47,18 @@ func TestCategory(t *testing.T) {
 	})
 }
 
+func TestAmountExponentInRange(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		exponent int32
+		want     bool
+	}{
+		{-28, false}, {-27, true}, {27, true}, {28, false},
+	} {
+		require.Equal(t, tc.want, AmountExponentInRange(decimal.New(1, tc.exponent)), "exponent %d", tc.exponent)
+	}
+}
+
 func TestAmountInRange(t *testing.T) {
 	t.Parallel()
 

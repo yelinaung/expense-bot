@@ -135,6 +135,28 @@ func TestAnalyzeExpenseHabit(t *testing.T) {
 	}
 }
 
+func TestAnalyzeExpenseHabitRanksByShare(t *testing.T) {
+	t.Parallel()
+	food := &appmodels.Category{Name: "Food"}
+	travel := &appmodels.Category{Name: "Travel"}
+	yes, no := true, false
+	monday := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	reviews := []appmodels.Expense{
+		{Category: food, WorthIt: &yes},
+		{Category: food, WorthIt: &yes},
+		{Category: travel, WorthIt: &yes},
+		{Category: travel, WorthIt: &yes},
+		{Category: travel, WorthIt: &yes},
+		{Category: travel, WorthIt: &no, CreatedAt: monday},
+		{Category: travel, WorthIt: &no, CreatedAt: monday.AddDate(0, 0, 1)},
+	}
+
+	summary := analyzeExpenseHabit(len(reviews), reviews, time.UTC, "This week")
+	require.Equal(t, "Food", summary.BestValueCategory, "2 of 2 beats 3 of 5")
+	require.Equal(t, "Travel", summary.MostRegrettedCategory)
+	require.Equal(t, time.Monday, summary.BusiestNotWorthItWeekday)
+}
+
 func TestAnalyzeExpenseHabitCategoryTiebreakers(t *testing.T) {
 	t.Parallel()
 
@@ -238,7 +260,14 @@ func TestFormatHabitSummary_PerCurrencyTotals(t *testing.T) {
 
 	require.Contains(t, text, "SGD: S$12.50")
 	require.Contains(t, text, "USD: $8.25")
+	require.Contains(t, text, "Top driver: Convenience")
 	require.Contains(t, text, "Best-value category: Food")
 	require.Contains(t, text, "Most-regretted category: Travel")
 	require.Contains(t, text, "not-worth-it spending showed up most often in Travel")
+}
+
+func TestFormatHabitSummaryWithoutCategoryHistory(t *testing.T) {
+	t.Parallel()
+	summary := habitSummary{TotalCount: 1, ReviewedCount: 1, TopDriver: "Convenience"}
+	require.Contains(t, formatHabitSummary(&summary), "Your most common spending driver was Convenience.")
 }

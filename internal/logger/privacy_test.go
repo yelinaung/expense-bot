@@ -2,6 +2,7 @@ package logger
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"unicode/utf8"
 
@@ -140,7 +141,7 @@ func TestInitHashSalt(t *testing.T) {
 		originalSalt := hashSalt
 		defer func() { hashSalt = originalSalt }()
 
-		t.Setenv("LOG_HASH_SALT", "short")
+		t.Setenv("LOG_HASH_SALT", strings.Repeat("a", 31))
 
 		require.Panics(t, func() {
 			InitHashSalt()
@@ -151,7 +152,7 @@ func TestInitHashSalt(t *testing.T) {
 		originalSalt := hashSalt
 		defer func() { hashSalt = originalSalt }()
 
-		validSalt := "this-is-a-valid-salt-with-at-least-32-characters"
+		validSalt := strings.Repeat("a", 32)
 		t.Setenv("LOG_HASH_SALT", validSalt)
 
 		require.NotPanics(t, func() {

@@ -618,37 +618,34 @@ func TestHandleCancelEditCallbackCore(t *testing.T) {
 }
 
 func TestShowCategorySelectionCore(t *testing.T) {
-	ctx := context.Background()
-	pool := testDB(ctx, t)
-	b := setupTestBot(t, pool)
-	userID := int64(500006)
+	t.Parallel()
+	categories := []appmodels.Category{{ID: 4, Name: "Food"}, {ID: 7, Name: "Rent"}, {ID: 9, Name: "Travel"}}
+	for _, count := range []int{2, 3} {
+		t.Run(fmt.Sprintf("%d categories", count), func(t *testing.T) {
+			t.Parallel()
+			b := &Bot{categoryCache: categories[:count]}
+			b.categoryCacheExpiry = b.now().Add(CategoryCacheTTL)
+			mockBot := mocks.NewMockBot()
+			b.showCategorySelectionCore(t.Context(), mockBot, 12345, 100, &appmodels.Expense{ID: 42})
 
-	err := b.userRepo.UpsertUser(ctx, &appmodels.User{
-		ID:        userID,
-		Username:  "catseluser",
-		FirstName: "CatSel",
-	})
-	require.NoError(t, err)
-
-	t.Run("shows category selection keyboard", func(t *testing.T) {
-		mockBot := mocks.NewMockBot()
-
-		expense := &appmodels.Expense{
-			UserID:      userID,
-			Amount:      mustParseDecimal("40.00"),
-			Currency:    testCurrencySGD,
-			Description: "Category Select",
-			Status:      appmodels.ExpenseStatusDraft,
-		}
-		err := b.expenseRepo.Create(ctx, expense)
-		require.NoError(t, err)
-
-		b.showCategorySelectionCore(ctx, mockBot, 12345, 100, expense)
-
-		require.Len(t, mockBot.EditedMessages, 1)
-		require.Contains(t, mockBot.EditedMessages[0].Text, selectCategoryTextCBT)
-		require.NotNil(t, mockBot.EditedMessages[0].ReplyMarkup)
-	})
+			require.Len(t, mockBot.EditedMessages, 1)
+			msg := mockBot.EditedMessages[0]
+			require.Contains(t, msg.Text, selectCategoryTextCBT)
+			keyboard := requireInlineKeyboard(t, msg.ReplyMarkup)
+			want := [][]string{{"set_category_42_4", "set_category_42_7"}}
+			if count == 3 {
+				want = append(want, []string{"set_category_42_9"})
+			}
+			want = append(want, []string{"create_category_42", "receipt_edit_42"})
+			require.Len(t, keyboard.InlineKeyboard, len(want))
+			for i, row := range want {
+				require.Len(t, keyboard.InlineKeyboard[i], len(row))
+				for j, data := range row {
+					require.Equal(t, data, keyboard.InlineKeyboard[i][j].CallbackData)
+				}
+			}
+		})
+	}
 }
 
 func TestHandleSetCategoryCallbackCore(t *testing.T) {

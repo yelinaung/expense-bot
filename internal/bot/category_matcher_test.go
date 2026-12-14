@@ -143,6 +143,12 @@ func TestMatchCategory(t *testing.T) {
 			wantName:  "Housing - Others",
 		},
 		{
+			name:      "prefer the longest category contained in a suggestion",
+			suggested: "Monthly Housing - Others expenses",
+			wantCatID: 6,
+			wantName:  "Housing - Others",
+		},
+		{
 			name:      "reverse contains - suggested has category name",
 			suggested: "Restaurant Food - Dining Out expenses",
 			wantCatID: 1,

@@ -59,7 +59,7 @@ func TestHandleEditCore(t *testing.T) {
 
 		require.Equal(t, 1, mockBot.SentMessageCount())
 		require.Contains(t, mockBot.LastSentMessage().Text, "Expense Updated")
-		require.Contains(t, mockBot.LastSentMessage().Text, "20.50")
+		require.Contains(t, mockBot.LastSentMessage().Text, "S$20.50 SGD")
 
 		updated, err := b.expenseRepo.GetByID(ctx, expense.ID)
 		require.NoError(t, err)

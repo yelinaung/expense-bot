@@ -723,6 +723,18 @@ func TestSuggestCategory_ConfidenceValidation(t *testing.T) {
 
 	categories := []string{testGeminiCategoryFoodDiningOut, testGeminiCategoryTransport}
 
+	for _, confidence := range []float64{0, 1} {
+		t.Run(fmt.Sprintf("legacy category match at confidence %g", confidence), func(t *testing.T) {
+			t.Parallel()
+			legacy := CategorySuggestion{Category: testGeminiCategoryTransport, Confidence: confidence}
+			suggestion, err := normalizeSuggestion(legacy, categories, nil, "")
+			require.NoError(t, err)
+			require.True(t, suggestion.Matched)
+			require.Equal(t, legacy.Category, suggestion.Category)
+			require.InDelta(t, confidence, suggestion.Confidence, 0)
+		})
+	}
+
 	t.Run("rejects confidence below 0", func(t *testing.T) {
 		t.Parallel()
 		mockGen := &mockGenerator{

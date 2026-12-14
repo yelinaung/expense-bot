@@ -211,6 +211,28 @@ func TestLoad(t *testing.T) {
 	})
 }
 
+func TestLoad_ScheduleBoundaries(t *testing.T) {
+	t.Setenv(envTelegramKeyVarConfig, testTokenConfig)
+	t.Setenv(envDatabaseURL, testDatabaseURLConfig)
+	t.Setenv(envWhitelistedUserIDs, "123")
+	t.Setenv("WEEKLY_REPORT_DAY", "6")
+
+	t.Setenv(envReminderHour, "0")
+	t.Setenv("WEEKLY_REPORT_HOUR", "23")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, time.Saturday, cfg.WeeklyReportDay)
+	require.Zero(t, cfg.ReminderHour)
+	require.Equal(t, 23, cfg.WeeklyReportHour)
+
+	t.Setenv(envReminderHour, "23")
+	t.Setenv("WEEKLY_REPORT_HOUR", "0")
+	cfg, err = Load()
+	require.NoError(t, err)
+	require.Equal(t, 23, cfg.ReminderHour)
+	require.Zero(t, cfg.WeeklyReportHour)
+}
+
 func TestLoad_DailyReminder(t *testing.T) {
 	t.Run("parses DAILY_REMINDER_ENABLED=true", func(t *testing.T) {
 		t.Setenv(envTelegramKeyVarConfig, testTokenConfig)
@@ -735,6 +757,17 @@ func TestLoad_OTelConfig(t *testing.T) {
 		require.Equal(t, "http://localhost:4318", cfg.OTelEndpoint)
 		require.True(t, cfg.OTelInsecure)
 		require.InEpsilon(t, 0.25, cfg.OTelTraceSampleRate, 1e-12)
+	})
+
+	t.Run("allows disabling trace sampling", func(t *testing.T) {
+		t.Setenv(envTelegramKeyVarConfig, testTokenConfig)
+		t.Setenv(envDatabaseURL, testDatabaseURLConfig)
+		t.Setenv(envWhitelistedUserIDs, "123")
+		t.Setenv("OTEL_TRACE_SAMPLE_RATE", "0")
+
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.Zero(t, cfg.OTelTraceSampleRate)
 	})
 
 	t.Run("keeps default sample rate for invalid OTel rate", func(t *testing.T) {

@@ -247,6 +247,8 @@ func TestHandleBackToExpenseCallbackCore(t *testing.T) {
 	err := userRepo.UpsertUser(ctx, user)
 	require.NoError(t, err)
 
+	_, err = categoryRepo.Create(ctx, "Travel")
+	require.NoError(t, err)
 	category, err := categoryRepo.Create(ctx, "Food")
 	require.NoError(t, err)
 
@@ -254,7 +256,7 @@ func TestHandleBackToExpenseCallbackCore(t *testing.T) {
 		UserID:      user.ID,
 		Amount:      decimal.NewFromFloat(20.00),
 		Currency:    "USD",
-		Description: "Back test",
+		Description: "Tea & cake",
 		CategoryID:  &category.ID,
 		Status:      "confirmed",
 	}
@@ -282,7 +284,11 @@ func TestHandleBackToExpenseCallbackCore(t *testing.T) {
 
 		// Should have answered callback and edited message to show expense details again.
 		require.GreaterOrEqual(t, mockBot.AnsweredCallbackCount(), 1)
-		require.GreaterOrEqual(t, mockBot.EditedMessageCount(), 1)
+		require.Equal(t, 1, mockBot.EditedMessageCount())
+		text := mockBot.EditedMessages[0].Text
+		require.Contains(t, text, "$20.00 USD")
+		require.Contains(t, text, "Tea &amp; cake")
+		require.Contains(t, text, "Food")
 	})
 }
 

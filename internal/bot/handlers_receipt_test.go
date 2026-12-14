@@ -488,6 +488,7 @@ func TestHandlePhotoCore_Success(t *testing.T) {
 	require.Equal(t, 2, mockBot.SentMessageCount())
 	require.Contains(t, mockBot.SentMessages[0].Text, testProcessingReceiptText)
 	require.Contains(t, mockBot.SentMessages[1].Text, "Receipt Scanned")
+	require.Contains(t, mockBot.SentMessages[1].Text, "Cafe")
 }
 
 // TestHandleConfirmReceiptCore_RejectsNonPositiveAmount verifies the positivity

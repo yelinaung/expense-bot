@@ -33,11 +33,13 @@ func TestBotDownloadFile(t *testing.T) {
 	t.Parallel()
 	const fileID = "file-1"
 
-	t.Run("success", func(t *testing.T) {
+	t.Run("accepts a file exactly at the download limit", func(t *testing.T) {
 		t.Parallel()
 
+		payload := make([]byte, maxDownloadBytes)
+		payload[len(payload)-1] = 1
 		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte("ok-bytes"))
+			_, _ = w.Write(payload)
 		}))
 		server.Start()
 
@@ -47,7 +49,8 @@ func TestBotDownloadFile(t *testing.T) {
 		b := &Bot{}
 		data, err := b.downloadFile(context.Background(), mockBot, fileID)
 		require.NoError(t, err)
-		require.Equal(t, []byte("ok-bytes"), data)
+		require.Len(t, data, maxDownloadBytes)
+		require.Equal(t, payload, data)
 	})
 
 	t.Run("get file error", func(t *testing.T) {

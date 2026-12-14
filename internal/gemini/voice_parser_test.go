@@ -416,7 +416,7 @@ func TestParseVoiceExpense(t *testing.T) {
 		require.True(t, decimal.NewFromFloat(100.00).Equal(result.Amount))
 	})
 
-	t.Run("default MIME type when empty", func(t *testing.T) {
+	t.Run("voice MIME type", func(t *testing.T) {
 		t.Parallel()
 
 		mock := &mockGenerator{
@@ -434,11 +434,13 @@ func TestParseVoiceExpense(t *testing.T) {
 		}
 
 		client := NewClientWithGenerator(mock)
-		result, err := client.ParseVoiceExpense(context.Background(), []byte(testGeminiFakeAudio), "", nil)
-
-		require.NoError(t, err)
-		require.NotNil(t, result)
-		require.True(t, decimal.NewFromFloat(10.00).Equal(result.Amount))
+		for input, want := range map[string]string{"": testGeminiAudioOGG, "audio/wav": "audio/wav"} {
+			result, err := client.ParseVoiceExpense(context.Background(), []byte(testGeminiFakeAudio), input, nil)
+			require.NoError(t, err)
+			require.NotNil(t, result)
+			require.True(t, decimal.NewFromFloat(10.00).Equal(result.Amount))
+			require.Equal(t, want, mock.lastContents[0].Parts[0].InlineData.MIMEType)
+		}
 	})
 
 	t.Run("API error returns wrapped error", func(t *testing.T) {
