@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gitlab.com/yelinaung/expense-bot/internal/models"
 	"hegel.dev/go/hegel"
+	"hegel.dev/go/hegel/temporal"
 	"pgregory.net/rapid"
 )
 
@@ -210,7 +211,7 @@ func TestHegelGenerateExpensesCSVStructure(t *testing.T) {
 				Currency:          hegel.Draw(ht, hegel.SampledFrom(sortedSupportedCurrencyCodes())),
 				Description:       hegel.Draw(ht, hegel.FromRegex(`[A-Za-z0-9 ]{0,20}`, true)),
 				Merchant:          hegel.Draw(ht, hegel.FromRegex(`[A-Za-z0-9 ]{0,20}`, true)),
-				CreatedAt:         hegel.Draw(ht, hegel.Datetimes()),
+				CreatedAt:         hegel.Draw(ht, temporal.Datetimes()),
 			}
 		}
 
@@ -246,7 +247,7 @@ func TestHegelGenerateExpensesCSVNeutralizesFormulas(t *testing.T) {
 			Currency:          hegel.Draw(ht, hegel.SampledFrom(sortedSupportedCurrencyCodes())),
 			Description:       injected,
 			Merchant:          injected,
-			CreatedAt:         hegel.Draw(ht, hegel.Datetimes()),
+			CreatedAt:         hegel.Draw(ht, temporal.Datetimes()),
 		}}
 
 		data, err := GenerateExpensesCSV(exps)
@@ -291,7 +292,7 @@ func TestHegelGenerateExpensesCSVEmptyNameIsUncategorized(t *testing.T) {
 			UserExpenseNumber: 1,
 			Amount:            amount,
 			Currency:          cur,
-			CreatedAt:         hegel.Draw(ht, hegel.Datetimes()),
+			CreatedAt:         hegel.Draw(ht, temporal.Datetimes()),
 		}
 
 		nilCell := csvCategoryColumn(ht, func() *models.Expense {
@@ -326,7 +327,7 @@ func TestHegelGenerateExpensesCSVCategoryColumnConsistentWithHabitCategoryName(t
 			Amount:            hegel.Draw(ht, hegelAmountGen()),
 			Currency:          hegel.Draw(ht, hegel.SampledFrom(sortedSupportedCurrencyCodes())),
 			Category:          cat,
-			CreatedAt:         hegel.Draw(ht, hegel.Datetimes()),
+			CreatedAt:         hegel.Draw(ht, temporal.Datetimes()),
 		}
 		got := csvCategoryColumn(ht, &expense)
 		require.Equal(ht, habitCategoryName(&expense), got,
