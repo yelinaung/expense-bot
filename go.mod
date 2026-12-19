@@ -1,6 +1,6 @@
 module gitlab.com/yelinaung/expense-bot
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/exaring/otelpgx v0.13.0
