@@ -1,12 +1,12 @@
 module gitlab.com/yelinaung/expense-bot
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/exaring/otelpgx v0.13.0
 	github.com/go-analyze/charts v0.6.4
 	github.com/go-telegram/bot v1.27.0
-	github.com/jackc/pgx/v5 v5.12.0
+	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
 	github.com/rs/zerolog v1.35.1
 	github.com/shopspring/decimal v1.6.0
@@ -23,8 +23,8 @@ require (
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/sdk/metric v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
-	google.golang.org/genai v1.77.0
-	hegel.dev/go/hegel v0.9.29
+	google.golang.org/genai v1.80.0
+	hegel.dev/go/hegel v0.10.4
 	pgregory.net/rapid v1.3.0
 )
 
@@ -58,9 +58,9 @@ require (
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/image v0.45.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
