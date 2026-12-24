@@ -83,6 +83,8 @@ jobs:
     if: always()
     name: OpenTelemetry Export Trace
     runs-on: [self-hosted, Linux, X64, playground-ubuntu]
+    # Never fail the workflow on a telemetry-export hiccup.
+    continue-on-error: true
     permissions:
       contents: read
       actions: read
