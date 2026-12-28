@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.16.1] - 2026-12-28 - Gemini proxy support
+
+### Added
+- Set `GEMINI_PROXY_URL` to route receipt scanning, voice parsing, and category
+  suggestions through an HTTP or HTTPS proxy without changing other traffic.
+
+### Fixed
+- Updated the Docker builder to Go 1.27.5 to meet the module's minimum version.
+
 ## [v0.16.0] - 2026-10-25 - Gemini 3.8 Flash
 
 ### Changed

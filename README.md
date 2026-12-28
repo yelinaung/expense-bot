@@ -481,6 +481,7 @@ The project uses:
 | `ALLOWED_CHAT_IDS` | No | Comma-separated allowed chat IDs (bot is blocked elsewhere when set) | empty |
 | `LOG_HASH_SALT` | Yes | Random string for privacy-preserving logging (min 32 chars) | - |
 | `GEMINI_API_KEY` | No | Google Gemini API key for OCR and auto-categorization | - |
+| `GEMINI_PROXY_URL` | No | HTTP or HTTPS proxy for Gemini receipt, voice, and category requests only (e.g. `http://proxy-host:8888`) | - |
 | `EXCHANGE_RATE_BASE_URL` | No | Base URL for exchange rate API | `https://api.frankfurter.app` |
 | `EXCHANGE_RATE_TIMEOUT` | No | HTTP timeout for exchange rate API calls | `5s` |
 | `EXCHANGE_RATE_CACHE_TTL` | No | In-memory TTL for cached FX rates by currency pair | `12h` |

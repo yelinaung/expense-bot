@@ -5,6 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
 
 	"google.golang.org/genai"
 )
@@ -57,10 +61,26 @@ func NewClient(ctx context.Context, apiKey string) (*Client, error) {
 		return nil, errors.New("gemini API key is required")
 	}
 
-	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+	cfg := &genai.ClientConfig{
 		APIKey:  apiKey,
 		Backend: genai.BackendGeminiAPI,
-	})
+	}
+	if raw := strings.TrimSpace(os.Getenv("GEMINI_PROXY_URL")); raw != "" {
+		proxy, err := url.Parse(raw)
+		if err != nil || proxy.Hostname() == "" || (proxy.Scheme != "http" && proxy.Scheme != "https") {
+			return nil, errors.New("invalid GEMINI_PROXY_URL: expected an HTTP or HTTPS proxy URL")
+		}
+
+		base, ok := http.DefaultTransport.(*http.Transport)
+		if !ok {
+			return nil, errors.New("cannot clone default HTTP transport for Gemini proxy")
+		}
+		transport := base.Clone()
+		transport.Proxy = http.ProxyURL(proxy)
+		cfg.HTTPClient = &http.Client{Transport: transport}
+	}
+
+	client, err := genai.NewClient(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Gemini client: %w", err)
 	}
