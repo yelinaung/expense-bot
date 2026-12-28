@@ -109,6 +109,7 @@ func (b *Bot) handleHelpCore(ctx context.Context, tg TelegramAPI, update *models
 • Just send a message like <code>5.50 Coffee</code> to quickly add
 • Use currency: <code>$10 Lunch</code>, <code>€5 Coffee</code>, <code>50 THB Taxi</code>
 • Send a receipt photo to extract expenses automatically
+• <code>/retry</code> - Retry your last failed receipt scan once within 15 minutes
 • Send a voice message like <code>spent five fifty on coffee</code>
 
 <b>Managing Expenses:</b>

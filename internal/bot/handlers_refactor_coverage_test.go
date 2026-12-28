@@ -108,19 +108,11 @@ func TestBuildReceiptConfirmationText(t *testing.T) {
 	require.Contains(t, full, "15 Feb 2026")
 }
 
-func TestSendReceiptParseError(t *testing.T) {
+func TestReceiptParseErrorText(t *testing.T) {
 	t.Parallel()
 
-	mockBot := mocks.NewMockBot()
-	ctx := context.Background()
-
-	sendReceiptParseError(ctx, mockBot, 123, gemini.ErrParseTimeout)
-	require.Equal(t, 1, mockBot.SentMessageCount())
-	require.Contains(t, mockBot.LastSentMessage().Text, "timed out")
-
-	sendReceiptParseError(ctx, mockBot, 123, gemini.ErrNoData)
-	require.Equal(t, 2, mockBot.SentMessageCount())
-	require.Contains(t, mockBot.LastSentMessage().Text, "Could not read this receipt")
+	require.Contains(t, receiptParseErrorText(gemini.ErrParseTimeout), "timed out")
+	require.Contains(t, receiptParseErrorText(gemini.ErrNoData), "Could not read this receipt")
 }
 
 func TestSendVoiceParseError(t *testing.T) {

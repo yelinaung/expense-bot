@@ -32,6 +32,52 @@ func buildReceiptConfirmationKeyboard(expenseID int) *models.InlineKeyboardMarku
 	}
 }
 
+type receiptOwner struct {
+	chatID, userID int64
+}
+
+const receiptRetryCallback = "receipt_retry"
+
+type receiptScan struct {
+	fileID         string
+	errorMessageID int
+	retryUntil     time.Time // Set only after the original scan fails.
+}
+
+func (b *Bot) handleRetry(ctx context.Context, tgBot *bot.Bot, update *models.Update) {
+	b.handleRetryCore(ctx, tgBot, update)
+}
+
+func (b *Bot) handleRetryCore(ctx context.Context, tg TelegramAPI, update *models.Update) {
+	if update.Message == nil || update.Message.From == nil {
+		return
+	}
+	owner := receiptOwner{update.Message.Chat.ID, update.Message.From.ID}
+	scan := b.claimReceiptRetry(owner, 0)
+	if scan == nil {
+		_, _ = tg.SendMessage(ctx, &bot.SendMessageParams{
+			ChatID: owner.chatID,
+			Text:   "No failed receipt to retry. Send a receipt photo to scan it.",
+		})
+		return
+	}
+	b.processReceipt(ctx, tg, owner, scan)
+}
+
+// A button targets one error message. The command targets the latest failure.
+func (b *Bot) claimReceiptRetry(owner receiptOwner, messageID int) *receiptScan {
+	b.receiptScansMu.Lock()
+	defer b.receiptScansMu.Unlock()
+	scan := b.receiptScans[owner]
+	if scan == nil || !b.now().Before(scan.retryUntil) ||
+		(messageID != 0 && messageID != scan.errorMessageID) {
+		return nil
+	}
+	// Consume the only retry before either entry point starts network I/O.
+	delete(b.receiptScans, owner)
+	return scan
+}
+
 // handlePhoto handles photo messages for receipt OCR.
 func (b *Bot) handlePhoto(ctx context.Context, tgBot *bot.Bot, update *models.Update) {
 	b.handlePhotoCore(ctx, tgBot, update)
@@ -39,7 +85,7 @@ func (b *Bot) handlePhoto(ctx context.Context, tgBot *bot.Bot, update *models.Up
 
 // handlePhotoCore is the testable implementation of handlePhoto.
 func (b *Bot) handlePhotoCore(ctx context.Context, tg TelegramAPI, update *models.Update) {
-	if update.Message == nil || len(update.Message.Photo) == 0 {
+	if update.Message == nil || update.Message.From == nil || len(update.Message.Photo) == 0 {
 		return
 	}
 
@@ -71,13 +117,56 @@ func (b *Bot) handlePhotoCore(ctx context.Context, tg TelegramAPI, update *model
 		Int("height", largestPhoto.Height).
 		Msg("Downloading photo")
 
-	_, _ = tg.SendMessage(ctx, &bot.SendMessageParams{
-		ChatID: chatID,
-		Text:   "📷 Processing receipt...",
-	})
+	owner := receiptOwner{chatID, userID}
+	scan := &receiptScan{fileID: largestPhoto.FileID}
+	b.receiptScansMu.Lock()
+	if b.receiptScans == nil {
+		b.receiptScans = make(map[receiptOwner]*receiptScan)
+	}
+	b.receiptScans[owner] = scan
+	b.receiptScansMu.Unlock()
+	b.processReceipt(ctx, tg, owner, scan)
+}
+
+func (b *Bot) processReceipt(ctx context.Context, tg TelegramAPI, owner receiptOwner, scan *receiptScan) {
+	chatID, userID := owner.chatID, owner.userID
+	sendFailure := func(text string) {
+		const manual = "<code>/add &lt;amount&gt; &lt;description&gt;</code>"
+		if !scan.retryUntil.IsZero() {
+			_, _ = tg.SendMessage(ctx, &bot.SendMessageParams{
+				ChatID:    chatID,
+				Text:      text + " Send a new photo or add manually: " + manual,
+				ParseMode: models.ParseModeHTML,
+			})
+			return
+		}
+		msg, _ := tg.SendMessage(ctx, &bot.SendMessageParams{
+			ChatID:    chatID,
+			Text:      text + " You can retry once within 15 minutes. Tap Retry or send /retry.\nOr add manually: " + manual,
+			ParseMode: models.ParseModeHTML,
+			ReplyMarkup: &models.InlineKeyboardMarkup{
+				InlineKeyboard: [][]models.InlineKeyboardButton{{{Text: "Retry", CallbackData: receiptRetryCallback}}},
+			},
+		})
+		b.receiptScansMu.Lock()
+		if msg != nil {
+			scan.errorMessageID = msg.ID
+		}
+		scan.retryUntil = b.now().Add(15 * time.Minute)
+		b.receiptScansMu.Unlock()
+	}
+
+	const processing = "📷 Processing receipt..."
+	if scan.errorMessageID != 0 {
+		_, _ = tg.EditMessageText(ctx, &bot.EditMessageTextParams{
+			ChatID: chatID, MessageID: scan.errorMessageID, Text: processing,
+		})
+	} else {
+		_, _ = tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: chatID, Text: processing})
+	}
 
 	dlCtx, dlSpan := otel.Tracer("expense-bot/telegram").Start(ctx, "telegram.download_file")
-	imageBytes, err := b.downloadFile(dlCtx, tg, largestPhoto.FileID)
+	imageBytes, err := b.downloadFile(dlCtx, tg, scan.fileID)
 	if err != nil {
 		dlSpan.RecordError(err)
 		dlSpan.SetStatus(codes.Error, err.Error())
@@ -86,10 +175,7 @@ func (b *Bot) handlePhotoCore(ctx context.Context, tg TelegramAPI, update *model
 			Int64("chat_id", chatID).
 			Int64("user_id", userID).
 			Msg("Failed to download photo")
-		_, _ = tg.SendMessage(ctx, &bot.SendMessageParams{
-			ChatID: chatID,
-			Text:   "❌ Failed to download photo. Please try again.",
-		})
+		sendFailure("❌ Failed to download photo.")
 		return
 	}
 	dlSpan.End()
@@ -106,7 +192,7 @@ func (b *Bot) handlePhotoCore(ctx context.Context, tg TelegramAPI, update *model
 			Int64("chat_id", chatID).
 			Int64("user_id", userID).
 			Msg("Failed to parse receipt")
-		sendReceiptParseError(ctx, tg, chatID, err)
+		sendFailure(receiptParseErrorText(err))
 		return
 	}
 
@@ -125,10 +211,7 @@ func (b *Bot) handlePhotoCore(ctx context.Context, tg TelegramAPI, update *model
 	categories, err := b.getCategoriesWithCache(ctx)
 	if err != nil {
 		logger.Log.Error().Err(err).Msg("Failed to fetch categories for receipt")
-		_, _ = tg.SendMessage(ctx, &bot.SendMessageParams{
-			ChatID: chatID,
-			Text:   "❌ Failed to fetch categories. Please try again.",
-		})
+		sendFailure("❌ Failed to fetch categories.")
 		return
 	}
 	categoryID, category := findCategoryByName(categories, receiptData.SuggestedCategory)
@@ -154,10 +237,16 @@ func (b *Bot) handlePhotoCore(ctx context.Context, tg TelegramAPI, update *model
 		Merchant:      merchant,
 		CategoryID:    categoryID,
 		Category:      category,
-		ReceiptFileID: largestPhoto.FileID,
+		ReceiptFileID: scan.fileID,
 		Status:        appmodels.ExpenseStatusDraft,
 	}
 
+	// Never replay a write or clear a newer photo's retry.
+	b.receiptScansMu.Lock()
+	if b.receiptScans[owner] == scan {
+		delete(b.receiptScans, owner)
+	}
+	b.receiptScansMu.Unlock()
 	if err := b.expenseRepo.Create(ctx, expense); err != nil {
 		logger.Log.Error().Err(err).Msg("Failed to create draft expense")
 		_, _ = tg.SendMessage(ctx, &bot.SendMessageParams{
@@ -190,16 +279,11 @@ func (b *Bot) handlePhotoCore(ctx context.Context, tg TelegramAPI, update *model
 		Msg("Receipt confirmation sent with inline keyboard")
 }
 
-func sendReceiptParseError(ctx context.Context, tg TelegramAPI, chatID int64, err error) {
-	text := "❌ Could not read this receipt. Please add manually: <code>/add &lt;amount&gt; &lt;description&gt;</code>"
+func receiptParseErrorText(err error) string {
 	if errors.Is(err, gemini.ErrParseTimeout) {
-		text = "⏱️ Receipt processing timed out. Please try again or add manually: <code>/add &lt;amount&gt; &lt;description&gt;</code>"
+		return "⏱️ Receipt processing timed out."
 	}
-	_, _ = tg.SendMessage(ctx, &bot.SendMessageParams{
-		ChatID:    chatID,
-		Text:      text,
-		ParseMode: models.ParseModeHTML,
-	})
+	return "❌ Could not read this receipt."
 }
 
 func findCategoryByName(
@@ -274,6 +358,23 @@ func (b *Bot) handleReceiptCallbackCore(ctx context.Context, tg TelegramAPI, upd
 	userID := update.CallbackQuery.From.ID
 	chatID := update.CallbackQuery.Message.Message.Chat.ID
 	messageID := update.CallbackQuery.Message.Message.ID
+
+	if data == receiptRetryCallback {
+		owner := receiptOwner{chatID, userID}
+		answer := &bot.AnswerCallbackQueryParams{CallbackQueryID: update.CallbackQuery.ID}
+		var scan *receiptScan
+		if messageID > 0 {
+			scan = b.claimReceiptRetry(owner, messageID)
+		}
+		if scan == nil {
+			answer.Text = "This retry is no longer available to you."
+		}
+		_, _ = tg.AnswerCallbackQuery(ctx, answer)
+		if scan != nil {
+			b.processReceipt(ctx, tg, owner, scan)
+		}
+		return
+	}
 
 	logger.Log.Debug().
 		Str("callback_data", data).

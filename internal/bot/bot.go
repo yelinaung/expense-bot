@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
@@ -55,6 +56,9 @@ type Bot struct {
 
 	pendingEdits   map[int64]*pendingEdit // key is chatID
 	pendingEditsMu sync.RWMutex
+
+	receiptScans   map[receiptOwner]*receiptScan
+	receiptScansMu sync.Mutex
 
 	// Category cache to reduce database queries.
 	categoryCache       []models.Category
@@ -205,7 +209,7 @@ func initGeminiClient(ctx context.Context, apiKey string) *gemini.Client {
 // this set is reported as "telegram.command unknown" rather than by the raw,
 // user-supplied token. Keep in sync with registerHandlers.
 var registeredCommands = []string{
-	"/start", "/help", "/categories", "/add", "/list", "/review", "/habit",
+	"/start", "/help", "/categories", "/add", "/retry", "/list", "/review", "/habit",
 	"/today", "/week", "/category", "/report", "/chart", "/addcategory",
 	"/renamecategory", "/deletecategory", "/edit", "/delete", "/setcurrency",
 	"/currency", "/settimezone", "/timezone", "/untag", "/tags", "/tag",
@@ -283,6 +287,7 @@ func (b *Bot) Start(ctx context.Context) {
 func (b *Bot) registerCommands(ctx context.Context) {
 	commands := []tgmodels.BotCommand{
 		{Command: "add", Description: "Add an expense"},
+		{Command: "retry", Description: "Retry your last failed receipt scan"},
 		{Command: "list", Description: "Show recent expenses"},
 		{Command: "review", Description: "Review recent spending"},
 		{Command: "habit", Description: "Show spending reflection summary"},
@@ -366,6 +371,14 @@ func (b *Bot) startDraftCleanupLoop(ctx context.Context) {
 			logger.Log.Info().Msg("Draft cleanup loop stopped")
 			return
 		case <-ticker.C:
+			b.receiptScansMu.Lock()
+			now := b.now()
+			for owner, scan := range b.receiptScans {
+				if !scan.retryUntil.IsZero() && !now.Before(scan.retryUntil) {
+					delete(b.receiptScans, owner)
+				}
+			}
+			b.receiptScansMu.Unlock()
 			b.cleanupExpiredDrafts(ctx)
 		}
 	}
@@ -377,6 +390,7 @@ func (b *Bot) registerHandlers() {
 	b.bot.RegisterHandler(bot.HandlerTypeMessageText, "/help", bot.MatchTypePrefix, b.handleHelp)
 	b.bot.RegisterHandler(bot.HandlerTypeMessageText, "/categories", bot.MatchTypePrefix, b.handleCategories)
 	b.bot.RegisterHandler(bot.HandlerTypeMessageText, "/add", bot.MatchTypePrefix, b.handleAdd)
+	b.bot.RegisterHandlerRegexp(bot.HandlerTypeMessageText, regexp.MustCompile(`^/retry(@\w+)?\s*$`), b.handleRetry)
 	b.bot.RegisterHandler(bot.HandlerTypeMessageText, "/list", bot.MatchTypePrefix, b.handleList)
 	b.bot.RegisterHandler(bot.HandlerTypeMessageText, "/review", bot.MatchTypePrefix, b.handleReview)
 	b.bot.RegisterHandler(bot.HandlerTypeMessageText, "/habit", bot.MatchTypePrefix, b.handleHabit)

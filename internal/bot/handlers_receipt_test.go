@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 	"github.com/shopspring/decimal"
@@ -418,6 +420,24 @@ func TestHandlePhotoCore_DownloadError(t *testing.T) {
 	require.Equal(t, 2, mockBot.SentMessageCount())
 	require.Contains(t, mockBot.SentMessages[0].Text, testProcessingReceiptText)
 	require.Contains(t, mockBot.SentMessages[1].Text, "Failed to download photo")
+
+	tap := mocks.CallbackQueryUpdate(12345, 100, mockBot.NextMessageID-1, receiptRetryCallback)
+	command := mocks.MessageUpdate(12345, 100, "/retry")
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { b.handleReceiptCallbackCore(t.Context(), mockBot, tap) })
+		wg.Go(func() { b.handleRetryCore(t.Context(), mockBot, command) })
+	}
+	wg.Wait()
+	require.Len(t, mockBot.EditedMessages, 1)
+	require.Equal(t, 8, mockBot.AnsweredCallbackCount())
+	failures := 0
+	for _, msg := range mockBot.SentMessages {
+		if strings.Contains(msg.Text, "Failed to download photo") {
+			failures++
+		}
+	}
+	require.Equal(t, 2, failures, "original scan and exactly one retry")
 }
 
 func TestHandlePhotoCore_ParseError(t *testing.T) {
@@ -445,6 +465,42 @@ func TestHandlePhotoCore_ParseError(t *testing.T) {
 	require.Equal(t, 2, mockBot.SentMessageCount())
 	require.Contains(t, mockBot.SentMessages[0].Text, testProcessingReceiptText)
 	require.Contains(t, mockBot.SentMessages[1].Text, "Could not read this receipt")
+	require.Contains(t, mockBot.LastSentMessage().Text, "/retry")
+	keyboard, ok := mockBot.LastSentMessage().ReplyMarkup.(*models.InlineKeyboardMarkup)
+	require.True(t, ok)
+	button := keyboard.InlineKeyboard[0][0]
+	require.Equal(t, "Retry", button.Text)
+	messageID := mockBot.NextMessageID - 1
+	b.handleReceiptCallbackCore(t.Context(), mockBot, mocks.CallbackQueryUpdate(12345, 101, messageID, button.CallbackData))
+	require.NotEmpty(t, mockBot.AnsweredCallbacks[0].Text)
+	require.Empty(t, mockBot.EditedMessages)
+
+	for _, other := range []*models.Update{
+		mocks.MessageUpdate(12345, 101, "/retry"),
+		mocks.MessageUpdate(54321, 100, "/retry"),
+	} {
+		b.handleRetryCore(t.Context(), mockBot, other)
+		require.Contains(t, mockBot.LastSentMessage().Text, "No failed receipt")
+	}
+
+	retry := mocks.MessageUpdate(12345, 100, "/retry")
+	tap := mocks.CallbackQueryUpdate(12345, 100, messageID, button.CallbackData)
+	b.handleReceiptCallbackCore(t.Context(), mockBot, tap)
+	require.Contains(t, mockBot.LastSentMessage().Text, "Could not read this receipt")
+	require.Nil(t, mockBot.LastSentMessage().ReplyMarkup)
+	require.NotContains(t, mockBot.LastSentMessage().Text, "/retry")
+	b.handleReceiptCallbackCore(t.Context(), mockBot, tap)
+	require.NotEmpty(t, mockBot.AnsweredCallbacks[2].Text)
+	b.handleRetryCore(t.Context(), mockBot, retry)
+	require.Len(t, mockBot.EditedMessages, 1)
+	require.Contains(t, mockBot.LastSentMessage().Text, "No failed receipt")
+
+	now := time.Now()
+	b.nowFunc = func() time.Time { return now }
+	b.handlePhotoCore(t.Context(), mockBot, update)
+	now = now.Add(15 * time.Minute)
+	b.handleRetryCore(t.Context(), mockBot, retry)
+	require.Contains(t, mockBot.LastSentMessage().Text, "No failed receipt")
 }
 
 func TestHandlePhotoCore_Success(t *testing.T) {
@@ -483,12 +539,34 @@ func TestHandlePhotoCore_Success(t *testing.T) {
 	mockBot := mocks.NewMockBot()
 	update := mocks.PhotoUpdate(12345, 100, testPhotoFileID)
 
+	mockBot.GetFileError = errors.New("download unavailable")
+	b.handlePhotoCore(ctx, mockBot, mocks.PhotoUpdate(12345, 100, "older-photo"))
+	oldID := mockBot.NextMessageID - 1
 	b.handlePhotoCore(ctx, mockBot, update)
+	require.Contains(t, mockBot.LastSentMessage().Text, "/retry")
+	messageID := mockBot.NextMessageID - 1
+	keyboard, ok := mockBot.LastSentMessage().ReplyMarkup.(*models.InlineKeyboardMarkup)
+	require.True(t, ok)
+	data := keyboard.InlineKeyboard[0][0].CallbackData
 
-	require.Equal(t, 2, mockBot.SentMessageCount())
-	require.Contains(t, mockBot.SentMessages[0].Text, testProcessingReceiptText)
-	require.Contains(t, mockBot.SentMessages[1].Text, "Receipt Scanned")
-	require.Contains(t, mockBot.SentMessages[1].Text, "Cafe")
+	mockBot = mocks.NewMockBot()
+	b.handleReceiptCallbackCore(ctx, mockBot, mocks.CallbackQueryUpdate(12345, 100, oldID, data))
+	require.Empty(t, mockBot.SentMessages)
+	b.handleReceiptCallbackCore(ctx, mockBot, mocks.CallbackQueryUpdate(12345, 100, messageID, data))
+	require.Len(t, mockBot.EditedMessages, 1)
+	require.Equal(t, messageID, mockBot.EditedMessages[0].MessageID)
+	require.Nil(t, mockBot.EditedMessages[0].ReplyMarkup)
+	require.Contains(t, mockBot.EditedMessages[0].Text, testProcessingReceiptText)
+	require.Equal(t, 1, mockBot.SentMessageCount())
+	require.Contains(t, mockBot.LastSentMessage().Text, "Receipt Scanned")
+	require.Contains(t, mockBot.LastSentMessage().Text, "Cafe")
+	retry := mocks.MessageUpdate(12345, 100, "/retry")
+	var fileID string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT receipt_file_id FROM expenses
+		WHERE user_id = 100 AND status = 'draft' ORDER BY id DESC LIMIT 1`).Scan(&fileID))
+	require.Equal(t, testPhotoFileID, fileID)
+	b.handleRetryCore(ctx, mockBot, retry)
+	require.Contains(t, mockBot.LastSentMessage().Text, "No failed receipt")
 }
 
 // TestHandleConfirmReceiptCore_RejectsNonPositiveAmount verifies the positivity

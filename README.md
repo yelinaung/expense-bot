@@ -298,6 +298,11 @@ Send a photo of a receipt and the bot pulls out:
 - Description or merchant name
 - A suggested category
 
+If the scan fails, tap **Retry** or send `/retry` within 15 minutes. You get
+one retry per upload, even if it fails. The bot keeps Telegram IDs in memory
+for your latest failed scan in this chat. Sending a new photo or restarting
+the bot clears that retry.
+
 Then you can:
 - ✅ Confirm - Save the expense
 - ✏️ Edit - Modify amount, description, or category
