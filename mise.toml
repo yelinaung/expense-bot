@@ -2,7 +2,7 @@
 go = "1.27.5"
 gofumpt = "0.12.0"
 golangci-lint = "2.15.0"
-goreleaser = "2.20.4"
+goreleaser = "2.20.6"
 prek = "0.6.1"
 
 [tasks.build]
