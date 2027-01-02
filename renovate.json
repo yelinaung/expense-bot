@@ -17,6 +17,14 @@
   },
   "packageRules": [
     {
+      "description": "Auto-merge non-major updates once required checks pass. CI does not build runner/Dockerfile, so review those updates by hand.",
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "matchFileNames": ["!runner/Dockerfile"],
+      "automerge": true,
+      "platformAutomerge": true,
+      "automergeStrategy": "rebase"
+    },
+    {
       "matchDatasources": [
         "docker"
       ],
