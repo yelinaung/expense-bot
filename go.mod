@@ -23,7 +23,7 @@ require (
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
-	google.golang.org/genai v1.80.0
+	google.golang.org/genai v1.85.0
 	hegel.dev/go/hegel v0.11.2
 	pgregory.net/rapid v1.3.0
 )
